@@ -1,0 +1,145 @@
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <CUnit/Basic.h>
+
+#include "../src/input.h"
+#include "../src/database.h"
+#include "../src/detector.h"
+
+/* --- Pomocné makrá pre lepšiu čitateľnosť úrovní hrozieb --- */
+#define SAFE      0
+#define WARNING   1
+#define DANGEROUS 2
+
+/* =========================================================
+ * 1. INPUT TESTS (input.c)
+ * ========================================================= */
+
+void test_input_read_line(void) {
+    const char *test_file = "test_stdin.txt";
+    FILE *fp = fopen(test_file, "w");
+    if (!fp) return;
+    fputs("unit test line\n", fp);
+    fclose(fp);
+
+    /* Presmerovanie stdin */
+    if (freopen(test_file, "r", stdin)) {
+        char buffer[256];
+        char *res = input_read_line(buffer, sizeof(buffer));
+
+        CU_ASSERT_PTR_NOT_NULL(res);
+        CU_ASSERT_STRING_EQUAL(buffer, "unit test line");
+
+        /* Obnovenie stdin (Windows: CON, Linux: /dev/tty) */
+        #ifdef _WIN32
+            freopen("CON", "r", stdin);
+        #else
+            freopen("/dev/tty", "r", stdin);
+        #endif
+    }
+    remove(test_file);
+}
+
+void test_input_sanitize(void) {
+    char dst[256];
+
+    input_sanitize("SELECT * FROM users", dst, sizeof(dst));
+    CU_ASSERT_STRING_EQUAL(dst, "SELECT * FROM users");
+
+    input_sanitize("SELECT * -- comment", dst, sizeof(dst));
+    CU_ASSERT_STRING_EQUAL(dst, "SELECT *");
+
+    input_sanitize("SELECT /* hidden */ *", dst, sizeof(dst));
+    CU_ASSERT_STRING_EQUAL(dst, "SELECT  *");
+
+    input_sanitize("admin' #", dst, sizeof(dst));
+    CU_ASSERT_STRING_EQUAL(dst, "admin'");
+
+    input_sanitize("SELECT *; DROP TABLE", dst, sizeof(dst));
+    CU_ASSERT_STRING_EQUAL(dst, "SELECT * DROP TABLE");
+}
+
+/* =========================================================
+ * 2. DATABASE TESTS (database.c)
+ * ========================================================= */
+
+void test_db_lifecycle(void) {
+    db_init();
+    db_cleanup();
+    CU_PASS("Lifecycle test passed");
+}
+
+void test_db_queries(void) {
+    db_init();
+
+    /* Testy SELECT operácií */
+    db_execute_query("SELECT *");
+    db_execute_query("SELECT * WHERE id = 1");
+    db_execute_query("SELECT * WHERE username = 'admin'");
+    db_execute_query("SELECT * WHERE fake_col = 'error'");
+
+    /* Testy INSERT operácií */
+    db_execute_query("INSERT INTO users VALUES ('10', 'new_user', 'new@mail.com')");
+    db_execute_query("INSERT INTO users VALUES 'invalid_format'"); /* Error case */
+
+    /* Neznámy dotaz */
+    db_execute_query("DELETE FROM users WHERE id=1");
+
+    db_cleanup();
+}
+
+/* =========================================================
+ * 3. DETECTOR TESTS (detector.c)
+ * ========================================================= */
+
+void test_detector_analyze(void) {
+    /* Testovanie bezpečných dopytov */
+    CU_ASSERT_EQUAL(detector_analyze("SELECT * FROM users"), SAFE);
+
+    /* Testovanie WARNING úrovne (1) */
+    CU_ASSERT_EQUAL(detector_analyze("SELECT * FROM users WHERE name = 'a' OR "), WARNING);
+    CU_ASSERT_EQUAL(detector_analyze("1'; UPDATE users SET admin=1"), WARNING);
+
+    /* Testovanie DANGEROUS úrovne (2) */
+    CU_ASSERT_EQUAL(detector_analyze("SELECT * FROM users WHERE name = '' OR 1=1"), DANGEROUS);
+    CU_ASSERT_EQUAL(detector_analyze("SELECT *; DROP TABLE users"), DANGEROUS);
+    CU_ASSERT_EQUAL(detector_analyze(" uNiON sELecT"), DANGEROUS);
+}
+
+/* =========================================================
+ * HLAVNÝ SPÚŠŤAČ
+ * ========================================================= */
+
+int main() {
+    if (CUE_SUCCESS != CU_initialize_registry()) {
+        return CU_get_error();
+    }
+
+    /* Registrácia sád (Suites) */
+    CU_pSuite suite_input = CU_add_suite("Input_Suite", NULL, NULL);
+    CU_pSuite suite_db    = CU_add_suite("Database_Suite", NULL, NULL);
+    CU_pSuite suite_det   = CU_add_suite("Detector_Suite", NULL, NULL);
+
+    if (suite_input && suite_db && suite_det) {
+        /* Pridanie testov pre Input */
+        CU_add_test(suite_input, "Test: Input Sanitization", test_input_sanitize);
+        CU_add_test(suite_input, "Test: Stdin Mocking", test_input_read_line);
+
+        /* Pridanie testov pre Database */
+        CU_add_test(suite_db, "Test: DB Creation", test_db_lifecycle);
+        CU_add_test(suite_db, "Test: DB Queries", test_db_queries);
+
+        /* Pridanie testov pre Detector */
+        CU_add_test(suite_det, "Test: SQL Injection Detection", test_detector_analyze);
+    }
+
+    /* Spustenie a výstup */
+    CU_basic_set_mode(CU_BRM_NORMAL);
+    CU_basic_run_tests();
+
+    unsigned int failed = CU_get_number_of_tests_failed();
+    CU_cleanup_registry();
+
+    return (failed > 0) ? 1 : 0;
+}
