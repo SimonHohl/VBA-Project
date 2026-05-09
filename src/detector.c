@@ -3,39 +3,36 @@
 #include <ctype.h>
 #include "detector.h"
 
+/* Rule list - pattern, description for the user, and threat level */
 static const rule_t rules[] = {
-    /* Classic tautology attacks */
-    {"' OR 1=1",           "Tautology: OR 1=1",                   THREAT_DANGEROUS},
-    {"' OR '1'='1",        "Tautology: OR '1'='1",               THREAT_DANGEROUS},
-    {"' OR 'a'='a",        "Tautology: OR 'a'='a",               THREAT_DANGEROUS},
-    {"' OR TRUE",          "Tautology: OR TRUE",                  THREAT_DANGEROUS},
-    {"') OR ('1'='1",      "Tautology: slevy s zavorkami",       THREAT_DANGEROUS},
+    {"' OR 1=1",           "Tautologie: OR 1=1",                  THREAT_DANGEROUS},
+    {"' OR '1'='1",        "Tautologie: OR '1'='1",               THREAT_DANGEROUS},
+    {"' OR 'a'='a",        "Tautologie: OR 'a'='a",               THREAT_DANGEROUS},
+    {"' OR TRUE",          "Tautologie: OR TRUE",                 THREAT_DANGEROUS},
+    {"') OR ('1'='1",      "Tautologie se zavorkami",             THREAT_DANGEROUS},
 
-    /* Comment-based injection */
     {"' --",               "Komentarovy utok: --",                THREAT_DANGEROUS},
     {"' #",                "Komentarovy utok: #",                 THREAT_DANGEROUS},
     {"'/*",                "Komentarovy utok: /*",                THREAT_DANGEROUS},
 
-    /* Union-based */
-    {" UNION SELECT",      "Union-based injection",               THREAT_DANGEROUS},
-    {" UNION ALL SELECT",  "Union-based injection (ALL)",          THREAT_DANGEROUS},
+    {" UNION SELECT",      "UNION-based injekce",                 THREAT_DANGEROUS},
+    {" UNION ALL SELECT",  "UNION ALL injekce",                   THREAT_DANGEROUS},
 
-    /* Stacked queries */
-    {"; DROP ",            "Drop table pokus",                    THREAT_DANGEROUS},
-    {"; DELETE ",          "Delete pokus",                        THREAT_DANGEROUS},
-    {"; INSERT ",          "Insert pokus",                        THREAT_WARNING},
-    {"; UPDATE ",          "Update pokus",                        THREAT_WARNING},
+    {"; DROP ",            "Pokus o smazani tabulky",             THREAT_DANGEROUS},
+    {"; DELETE ",          "Pokus o smazani radku",               THREAT_DANGEROUS},
+    {"; INSERT ",          "Skryty INSERT za strednikem",         THREAT_WARNING},
+    {"; UPDATE ",          "Skryty UPDATE za strednikem",         THREAT_WARNING},
 
-    /* Suspicious patterns */
-    {"' OR ",              "Podezrely OR po uvozovce",            THREAT_WARNING},
-    {"' AND ",             "Podezrely AND po uvozovce",           THREAT_WARNING},
-    {"' ;",                "Strednik po uvozovce",                THREAT_WARNING},
-    {"EXEC(",              "Podezrely EXEC volani",               THREAT_WARNING},
-    {"EXECUTE(",           "Podezrely EXECUTE volani",            THREAT_WARNING},
+    {"' OR ",              "Podezrele OR za uvozovkou",           THREAT_WARNING},
+    {"' AND ",             "Podezrele AND za uvozovkou",          THREAT_WARNING},
+    {"' ;",                "Strednik za uvozovkou",               THREAT_WARNING},
+    {"EXEC(",              "Volani EXEC",                         THREAT_WARNING},
+    {"EXECUTE(",           "Volani EXECUTE",                      THREAT_WARNING},
 };
 
 static const int rule_count = sizeof(rules) / sizeof(rules[0]);
 
+/* Lowercases a string so matching is case-insensitive */
 static void to_lower_str(const char *src, char *dst, size_t dst_size) {
     size_t i;
     for (i = 0; i < dst_size - 1 && src[i] != '\0'; i++) {
@@ -44,6 +41,7 @@ static void to_lower_str(const char *src, char *dst, size_t dst_size) {
     dst[i] = '\0';
 }
 
+/* Runs all rules over the input and returns the highest threat level found */
 int detector_analyze(const char *query) {
     char lower_query[2048];
     threat_level_t max_threat = THREAT_SAFE;

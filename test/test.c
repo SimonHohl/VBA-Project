@@ -71,25 +71,44 @@ void test_input_sanitize(void) {
 
 void test_db_lifecycle(void) {
     db_init();
+    /* Po inicializacii ma tabulka 3 seedovane riadky */
+    CU_ASSERT_EQUAL(db_row_count(), 3);
+    CU_ASSERT_STRING_EQUAL(db_get_field(0, 1), "admin");
+    CU_ASSERT_STRING_EQUAL(db_get_field(1, 1), "user1");
+    CU_ASSERT_STRING_EQUAL(db_get_field(2, 1), "user2");
+
     db_cleanup();
-    CU_PASS("Lifecycle test passed");
+    /* Po cleanup je tabulka prazdna */
+    CU_ASSERT_EQUAL(db_row_count(), 0);
 }
 
 void test_db_queries(void) {
     db_init();
+    int initial_rows = db_row_count();
+    CU_ASSERT_EQUAL(initial_rows, 3);
 
-    /* Testy SELECT operácií */
+    /* SELECT - read-only operacie nesmia menit pocet riadkov */
     db_execute_query("SELECT *");
     db_execute_query("SELECT * WHERE id = 1");
     db_execute_query("SELECT * WHERE username = 'admin'");
     db_execute_query("SELECT * WHERE fake_col = 'error'");
+    CU_ASSERT_EQUAL(db_row_count(), initial_rows);
 
-    /* Testy INSERT operácií */
+    /* Validny INSERT - prida prave jeden riadok s ocakavanymi hodnotami */
     db_execute_query("INSERT INTO users VALUES ('10', 'new_user', 'new@mail.com')");
-    db_execute_query("INSERT INTO users VALUES 'invalid_format'"); /* Error case */
+    CU_ASSERT_EQUAL(db_row_count(), initial_rows + 1);
+    CU_ASSERT_STRING_EQUAL(db_get_field(initial_rows, 0), "10");
+    CU_ASSERT_STRING_EQUAL(db_get_field(initial_rows, 1), "new_user");
+    CU_ASSERT_STRING_EQUAL(db_get_field(initial_rows, 2), "new@mail.com");
 
-    /* Neznámy dotaz */
+    /* Nevalidny INSERT (chyba zatvorka) - tabulka sa nesmie zmenit */
+    int rows_before_invalid = db_row_count();
+    db_execute_query("INSERT INTO users VALUES 'invalid_format'");
+    CU_ASSERT_EQUAL(db_row_count(), rows_before_invalid);
+
+    /* Nepodporovany prikaz DELETE - tabulka sa nesmie zmenit */
     db_execute_query("DELETE FROM users WHERE id=1");
+    CU_ASSERT_EQUAL(db_row_count(), rows_before_invalid);
 
     db_cleanup();
 }
@@ -131,7 +150,7 @@ void test_buffer_overflow_protection(void) {
  * HLAVNÝ SPÚŠŤAČ
  * ========================================================= */
 
-int main() {
+int main(void) {
     if (CUE_SUCCESS != CU_initialize_registry()) {
         return CU_get_error();
     }

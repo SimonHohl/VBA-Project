@@ -3,7 +3,11 @@
 #include <ctype.h>
 #include "input.h"
 
+/* Reads one line from stdin and strips the trailing '\n' */
 char *input_read_line(char *buffer, size_t size) {
+    if (buffer == NULL || size == 0) {
+        return NULL;
+    }
     if (fgets(buffer, (int)size, stdin) == NULL) {
         return NULL;
     }
@@ -11,35 +15,28 @@ char *input_read_line(char *buffer, size_t size) {
     return buffer;
 }
 
+/* Strips SQL comments and semicolons out of the query */
 void input_sanitize(const char *src, char *dst, size_t dst_size) {
     size_t si = 0, di = 0;
 
     while (src[si] != '\0' && di < dst_size - 1) {
-        /* Odstraneni komentarovych sekvenci: -- */
         if (src[si] == '-' && src[si + 1] == '-') {
-            while (src[si] != '\0') {
-                si++;
-            }
+            /* line comment - drop the rest of the input */
+            while (src[si] != '\0') si++;
         }
-        /* Odstraneni blokovych komentaru: / * ... * / */
         else if (src[si] == '/' && src[si + 1] == '*') {
+            /* block comment - skip until the closing */
             si += 2;
             while (src[si] != '\0' && !(src[si] == '*' && src[si + 1] == '/')) {
                 si++;
             }
-            if (src[si] == '*') {
-                si += 2;
-            }
+            if (src[si] == '*') si += 2;
         }
-        /* Odstraneni stredniku (prevence stacked queries) */
         else if (src[si] == ';') {
             si++;
         }
-        /* Odstraneni mrizky (#) jako komentare */
         else if (src[si] == '#') {
-            while (src[si] != '\0') {
-                si++;
-            }
+            while (src[si] != '\0') si++;
         }
         else {
             dst[di++] = src[si++];
@@ -48,7 +45,7 @@ void input_sanitize(const char *src, char *dst, size_t dst_size) {
 
     dst[di] = '\0';
 
-    /* Odstraneni koncovych mezer */
+    /* trim trailing whitespace */
     while (di > 0 && isspace((unsigned char)dst[di - 1])) {
         dst[--di] = '\0';
     }

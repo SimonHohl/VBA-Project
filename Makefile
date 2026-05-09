@@ -2,7 +2,7 @@ CC = gcc
 CFLAGS = -Wall -Wextra -std=c99 -pedantic
 SRC_DIR = src
 BUILD_DIR = build
-TEST_DIR = tests
+TEST_DIR = test
 TARGET = injection-detection
 TEST_TARGET = run-tests
 
@@ -20,10 +20,7 @@ LIB_SRCS = $(SRC_DIR)/detector.c \
             $(SRC_DIR)/database.c \
             $(SRC_DIR)/input.c
 
-TEST_SRCS = $(TEST_DIR)/test_main.c \
-            $(TEST_DIR)/test_detector.c \
-            $(TEST_DIR)/test_input.c \
-            $(TEST_DIR)/test_database.c
+TEST_SRCS = $(TEST_DIR)/test.c
 
 OBJS = $(patsubst $(SRC_DIR)/%.c,$(BUILD_DIR)/%.o,$(SRCS))
 LIB_OBJS = $(patsubst $(SRC_DIR)/%.c,$(BUILD_DIR)/%.o,$(LIB_SRCS))

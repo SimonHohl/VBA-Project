@@ -7,6 +7,7 @@
 
 #define MAX_INPUT_LEN 1024
 
+/* Main loop - reads queries, asks the detector, and runs safe ones against the DB */
 int main(void) {
     char input[MAX_INPUT_LEN];
     char sanitized[MAX_INPUT_LEN];

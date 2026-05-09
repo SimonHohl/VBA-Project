@@ -6,6 +6,7 @@
 
 static db_table_t db;
 
+/* Creates a demo 'users' table seeded with 3 rows for testing */
 void db_init(void) {
     memset(&db, 0, sizeof(db));
 
@@ -23,7 +24,7 @@ void db_init(void) {
     strncpy(db.col_names[2], "email", sizeof(db.col_names[2]) - 1);
     db.col_names[2][sizeof(db.col_names[2]) - 1] = '\0';
 
-    /* Seed data */
+    /* seed data */
     db.row_count = 3;
 
     strncpy(db.rows[0].fields[0], "1", sizeof(db.rows[0].fields[0]) - 1);
@@ -57,10 +58,24 @@ void db_init(void) {
     db.rows[2].field_count = 3;
 }
 
+/* Wipes the table - called on shutdown */
 void db_cleanup(void) {
     memset(&db, 0, sizeof(db));
 }
 
+/* Row count accessor (for tests) */
+int db_row_count(void) {
+    return db.row_count;
+}
+
+/* Field accessor (for tests); returns NULL on out-of-range index */
+const char *db_get_field(int row, int col) {
+    if (row < 0 || row >= db.row_count) return NULL;
+    if (col < 0 || col >= db.rows[row].field_count) return NULL;
+    return db.rows[row].fields[col];
+}
+
+/* Returns column index by name (case-insensitive), -1 if not found */
 static int find_column(const char *name) {
     char lower_name[DB_FIELD_LEN];
     for (size_t i = 0; i < sizeof(lower_name) - 1 && name[i]; i++) {
@@ -80,6 +95,7 @@ static int find_column(const char *name) {
     return -1;
 }
 
+/* Prints the table header (name + column names) */
 static void db_print_header(void) {
     printf("  Tabulka: %s\n", db.table_name);
     for (int c = 0; c < db.col_count; c++) {
@@ -89,6 +105,7 @@ static void db_print_header(void) {
     printf("-------------------------------------------------\n");
 }
 
+/* Prints a single row */
 static void db_print_row(int r) {
     for (int c = 0; c < db.rows[r].field_count; c++) {
         printf("%-15s", db.rows[r].fields[c]);
@@ -96,25 +113,24 @@ static void db_print_row(int r) {
     printf("\n");
 }
 
+/* Naive WHERE parser - splits 'column = value' and filters rows */
 static void db_select_where(const char *where_clause) {
     char col[DB_FIELD_LEN] = {0};
     char val[DB_FIELD_LEN] = {0};
     const char *p = where_clause;
 
-    /* Preskocime mezery */
     while (*p == ' ') p++;
 
-    /* Nacteme nazev sloupce */
+    /* column name up to first space or '=' */
     size_t i = 0;
     while (*p && *p != ' ' && *p != '=' && i < sizeof(col) - 1) {
         col[i++] = *p++;
     }
     col[i] = '\0';
 
-    /* Preskocime mezery a '=' */
     while (*p == ' ' || *p == '=') p++;
 
-    /* Nacteme hodnotu (s nebo bez uvozovek, podpora escapovanych '' z sanitizace) */
+    /* value - either quoted, or up to the next space */
     int in_quotes = 0;
     i = 0;
     if (*p == '\'') {
@@ -124,11 +140,9 @@ static void db_select_where(const char *where_clause) {
     while (*p && i < sizeof(val) - 1) {
         if (in_quotes && *p == '\'') {
             if (*(p + 1) == '\'') {
-                /* Escapovana uvozovka '' -> ' */
                 val[i++] = '\'';
                 p += 2;
             } else {
-                /* Konec hodnoty */
                 p++;
                 break;
             }
@@ -161,6 +175,7 @@ static void db_select_where(const char *where_clause) {
     }
 }
 
+/* Prints the whole table */
 void db_print_table(void) {
     db_print_header();
     for (int r = 0; r < db.row_count; r++) {
@@ -169,6 +184,7 @@ void db_print_table(void) {
     printf("  (%d radku)\n", db.row_count);
 }
 
+/* Decides by the first keyword whether to run SELECT or INSERT */
 void db_execute_query(const char *query) {
     char lower[2048];
 
@@ -193,7 +209,7 @@ void db_execute_query(const char *query) {
             return;
         }
 
-        /* Hledame VALUES (...) */
+        /* find VALUES (...) */
         const char *vals_pos = strstr(lower, "values");
         if (vals_pos == NULL) {
             printf("  [DB] Chybi VALUES klauzule.\n");
@@ -209,6 +225,7 @@ void db_execute_query(const char *query) {
         }
         p++;
 
+        /* read comma-separated values up to ')' */
         int field_idx = 0;
         while (*p && *p != ')' && field_idx < DB_MAX_FIELDS) {
             while (*p == ' ' || *p == ',') p++;
