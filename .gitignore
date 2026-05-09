@@ -1,4 +1,9 @@
 build/
 injection-detection
+run-tests
+run-tests-cov
 *.o
 *.dSYM/
+*.gcov
+*.gcda
+*.gcno
