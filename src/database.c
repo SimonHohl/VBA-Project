@@ -8,27 +8,52 @@ static db_table_t db;
 
 void db_init(void) {
     memset(&db, 0, sizeof(db));
-    strcpy(db.table_name, "users");
+
+    strncpy(db.table_name, "users", sizeof(db.table_name) - 1);
+    db.table_name[sizeof(db.table_name) - 1] = '\0';
+
     db.col_count = 3;
-    strcpy(db.col_names[0], "id");
-    strcpy(db.col_names[1], "username");
-    strcpy(db.col_names[2], "email");
+
+    strncpy(db.col_names[0], "id", sizeof(db.col_names[0]) - 1);
+    db.col_names[0][sizeof(db.col_names[0]) - 1] = '\0';
+
+    strncpy(db.col_names[1], "username", sizeof(db.col_names[1]) - 1);
+    db.col_names[1][sizeof(db.col_names[1]) - 1] = '\0';
+
+    strncpy(db.col_names[2], "email", sizeof(db.col_names[2]) - 1);
+    db.col_names[2][sizeof(db.col_names[2]) - 1] = '\0';
 
     /* Seed data */
     db.row_count = 3;
-    strcpy(db.rows[0].fields[0], "1");
-    strcpy(db.rows[0].fields[1], "admin");
-    strcpy(db.rows[0].fields[2], "admin@example.com");
+
+    strncpy(db.rows[0].fields[0], "1", sizeof(db.rows[0].fields[0]) - 1);
+    db.rows[0].fields[0][sizeof(db.rows[0].fields[0]) - 1] = '\0';
+
+    strncpy(db.rows[0].fields[1], "admin", sizeof(db.rows[0].fields[1]) - 1);
+    db.rows[0].fields[1][sizeof(db.rows[0].fields[1]) - 1] = '\0';
+
+    strncpy(db.rows[0].fields[2], "admin@example.com", sizeof(db.rows[0].fields[2]) - 1);
+    db.rows[0].fields[2][sizeof(db.rows[0].fields[2]) - 1] = '\0';
     db.rows[0].field_count = 3;
 
-    strcpy(db.rows[1].fields[0], "2");
-    strcpy(db.rows[1].fields[1], "user1");
-    strcpy(db.rows[1].fields[2], "user1@example.com");
+    strncpy(db.rows[1].fields[0], "2", sizeof(db.rows[1].fields[0]) - 1);
+    db.rows[1].fields[0][sizeof(db.rows[1].fields[0]) - 1] = '\0';
+
+    strncpy(db.rows[1].fields[1], "user1", sizeof(db.rows[1].fields[1]) - 1);
+    db.rows[1].fields[1][sizeof(db.rows[1].fields[1]) - 1] = '\0';
+
+    strncpy(db.rows[1].fields[2], "user1@example.com", sizeof(db.rows[1].fields[2]) - 1);
+    db.rows[1].fields[2][sizeof(db.rows[1].fields[2]) - 1] = '\0';
     db.rows[1].field_count = 3;
 
-    strcpy(db.rows[2].fields[0], "3");
-    strcpy(db.rows[2].fields[1], "user2");
-    strcpy(db.rows[2].fields[2], "user2@example.com");
+    strncpy(db.rows[2].fields[0], "3", sizeof(db.rows[2].fields[0]) - 1);
+    db.rows[2].fields[0][sizeof(db.rows[2].fields[0]) - 1] = '\0';
+
+    strncpy(db.rows[2].fields[1], "user2", sizeof(db.rows[2].fields[1]) - 1);
+    db.rows[2].fields[1][sizeof(db.rows[2].fields[1]) - 1] = '\0';
+
+    strncpy(db.rows[2].fields[2], "user2@example.com", sizeof(db.rows[2].fields[2]) - 1);
+    db.rows[2].fields[2][sizeof(db.rows[2].fields[2]) - 1] = '\0';
     db.rows[2].field_count = 3;
 }
 
