@@ -23,7 +23,7 @@ void db_cleanup(void);
 void db_print_table(void);
 void db_execute_query(const char *query);
 
-/* Accessors for test assertions */
+/* Read-only accessors used by CUnit tests to verify db state */
 int db_row_count(void);
 const char *db_get_field(int row, int col);
 

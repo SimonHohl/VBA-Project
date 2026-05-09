@@ -63,12 +63,12 @@ void db_cleanup(void) {
     memset(&db, 0, sizeof(db));
 }
 
-/* Row count accessor (for tests) */
+/* Exposed only so CUnit tests can verify db state after queries */
 int db_row_count(void) {
     return db.row_count;
 }
 
-/* Field accessor (for tests); returns NULL on out-of-range index */
+/* Same purpose as db_row_count - lets tests check field values; NULL on out-of-range */
 const char *db_get_field(int row, int col) {
     if (row < 0 || row >= db.row_count) return NULL;
     if (col < 0 || col >= db.rows[row].field_count) return NULL;
