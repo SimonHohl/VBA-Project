@@ -41,6 +41,11 @@ void test_input_read_line(void) {
     remove(test_file);
 }
 
+void test_input_null_buffer(void) {
+    char *res = input_read_line(NULL, 256);
+    CU_ASSERT_PTR_NULL(res);
+}
+
 void test_input_sanitize(void) {
     char dst[256];
 
@@ -107,6 +112,21 @@ void test_detector_analyze(void) {
     CU_ASSERT_EQUAL(detector_analyze(" uNiON sELecT"), DANGEROUS);
 }
 
+void test_empty_input(void) {
+    /* Test na uplne prazdny retazec*/
+    const char *empty_query = "";
+    CU_ASSERT_EQUAL(detector_analyze(empty_query), SAFE);
+}
+
+void test_buffer_overflow_protection(void) {
+    /* Test na extremne dlhy vstup (3000 znakov)*/
+    char massive_query[3000];
+    memset(massive_query, 'A', sizeof(massive_query) - 1);
+    massive_query[sizeof(massive_query) - 1] = '\0';
+
+    CU_ASSERT_EQUAL(detector_analyze(massive_query), SAFE);
+}
+
 /* =========================================================
  * HLAVNÝ SPÚŠŤAČ
  * ========================================================= */
@@ -125,6 +145,7 @@ int main() {
         /* Pridanie testov pre Input */
         CU_add_test(suite_input, "Test: Input Sanitization", test_input_sanitize);
         CU_add_test(suite_input, "Test: Stdin Mocking", test_input_read_line);
+        CU_add_test(suite_input, "Test: NULL Buffer Handling", test_input_null_buffer);
 
         /* Pridanie testov pre Database */
         CU_add_test(suite_db, "Test: DB Creation", test_db_lifecycle);
@@ -132,6 +153,8 @@ int main() {
 
         /* Pridanie testov pre Detector */
         CU_add_test(suite_det, "Test: SQL Injection Detection", test_detector_analyze);
+                CU_add_test(suite_det, "Test: Empty Input Handling", test_empty_input);
+                CU_add_test(suite_det, "Test: Buffer Overflow Protection", test_buffer_overflow_protection);
     }
 
     /* Spustenie a výstup */
