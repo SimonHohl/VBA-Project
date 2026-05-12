@@ -18,24 +18,32 @@
 void test_input_read_line(void) {
     const char *test_file = "test_stdin.txt";
     FILE *fp = fopen(test_file, "w");
-    if (!fp) return;
+    if (!fp) {
+        CU_FAIL("nelze vytvorit docasny soubor pro mock stdin");
+        return;
+    }
     fputs("unit test line\n", fp);
     fclose(fp);
 
-    if (freopen(test_file, "r", stdin)) {
-        char buffer[256];
-        char *res = input_read_line(buffer, sizeof(buffer));
-
-        CU_ASSERT_PTR_NOT_NULL(res);
-        CU_ASSERT_STRING_EQUAL(buffer, "unit test line");
-
-        /* Restore stdin to the terminal */
-        #ifdef _WIN32
-            freopen("CON", "r", stdin);
-        #else
-            freopen("/dev/tty", "r", stdin);
-        #endif
+    if (!freopen(test_file, "r", stdin)) {
+        CU_FAIL("freopen na docasny soubor selhal");
+        remove(test_file);
+        return;
     }
+
+    char buffer[256];
+    char *res = input_read_line(buffer, sizeof(buffer));
+
+    CU_ASSERT_PTR_NOT_NULL(res);
+    CU_ASSERT_STRING_EQUAL(buffer, "unit test line");
+
+    /* Restore stdin to the terminal */
+    #ifdef _WIN32
+        freopen("CON", "r", stdin);
+    #else
+        freopen("/dev/tty", "r", stdin);
+    #endif
+
     remove(test_file);
 }
 
@@ -112,16 +120,51 @@ void test_db_queries(void) {
 
 /* ---- Tests for detector.c ---- */
 
-/* Verifies the detector returns the correct threat level for known patterns */
+/* Verifies the detector returns the correct threat level for every rule in the table */
 void test_detector_analyze(void) {
-    CU_ASSERT_EQUAL(detector_analyze("SELECT * FROM users"), SAFE);
+    struct {
+        const char *query;
+        int expected;
+    } cases[] = {
+        /* SAFE */
+        {"SELECT * FROM users",                              SAFE},
+        {"INSERT INTO users VALUES ('1', 'name', 'a@b')",    SAFE},
 
-    CU_ASSERT_EQUAL(detector_analyze("SELECT * FROM users WHERE name = 'a' OR "), WARNING);
-    CU_ASSERT_EQUAL(detector_analyze("1'; UPDATE users SET admin=1"), WARNING);
+        /* WARNING - jednotlive podezrele tokeny */
+        {"WHERE name = 'a' OR ",                             WARNING},
+        {"WHERE name = 'a' AND ",                            WARNING},
+        {"WHERE x = '1' ;",                                  WARNING},
+        {"1'; INSERT INTO logs VALUES ('x')",                WARNING},
+        {"1'; UPDATE users SET admin=1",                     WARNING},
+        {"SELECT EXEC(payload)",                             WARNING},
+        {"SELECT EXECUTE(payload)",                          WARNING},
 
-    CU_ASSERT_EQUAL(detector_analyze("SELECT * FROM users WHERE name = '' OR 1=1"), DANGEROUS);
-    CU_ASSERT_EQUAL(detector_analyze("SELECT *; DROP TABLE users"), DANGEROUS);
-    CU_ASSERT_EQUAL(detector_analyze(" uNiON sELecT"), DANGEROUS);
+        /* DANGEROUS - tautologie */
+        {"WHERE name = '' OR 1=1",                           DANGEROUS},
+        {"name = '' OR '1'='1",                              DANGEROUS},
+        {"name = '' OR 'a'='a",                              DANGEROUS},
+        {"name = '' OR TRUE",                                DANGEROUS},
+        {"name = '') OR ('1'='1",                            DANGEROUS},
+
+        /* DANGEROUS - komentarove utoky */
+        {"admin' --",                                        DANGEROUS},
+        {"admin' #",                                         DANGEROUS},
+        {"admin'/*",                                         DANGEROUS},
+
+        /* DANGEROUS - UNION */
+        {" UNION SELECT password FROM users",                DANGEROUS},
+        {" UNION ALL SELECT password FROM users",            DANGEROUS},
+        {" uNiON sELecT",                                    DANGEROUS},
+
+        /* DANGEROUS - stacked queries */
+        {"SELECT *; DROP TABLE users",                       DANGEROUS},
+        {"SELECT *; DELETE FROM users",                      DANGEROUS},
+    };
+
+    size_t n = sizeof(cases) / sizeof(cases[0]);
+    for (size_t i = 0; i < n; i++) {
+        CU_ASSERT_EQUAL(detector_analyze(cases[i].query), cases[i].expected);
+    }
 }
 
 /* Edge case - empty input must be classified as safe */

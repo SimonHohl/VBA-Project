@@ -84,6 +84,39 @@ Projekt je rozdělen do tří nezávislých modulů (`input`, `detector`, `datab
 2. **Testovatelnost** — `test/test.c` volá `detector_analyze`, `input_sanitize` a `db_execute_query` přímo, bez nutnosti simulovat stdin nebo zachytávat výstup celé aplikace. Coverage report (`make coverage`) měří moduly samostatně.
 3. **Linearita běhu** — `main.c` obsahuje pouze řídicí smyčku v pořadí *read → analyze → sanitize → execute*. Žádná business logika se v něm nenachází; všechny rozhodovací uzly (klasifikace hrozby, parsování dotazu) jsou v příslušných modulech.
 
+## Testování
+
+Testovací sada (`test/test.c`) je postavená nad knihovnou **CUnit** v Basic módu. Každý modul má vlastní suite, takže výpadek jednoho testu neovlivní běh ostatních a v reportu je hned vidět, ve které vrstvě chyba vznikla.
+
+### Input_Suite
+
+| Test | Co ověřuje |
+|------|-----------|
+| `test_input_sanitize` | sanitizér odstraní `--`, `/* */`, `#` a `;`, čistý dotaz nechá beze změny |
+| `test_input_read_line` | `input_read_line` přečte řádek z mockovaného stdinu a oddělí koncové `\n` |
+| `test_input_null_buffer` | volání s `NULL` bufferem nesmí spadnout a musí vrátit `NULL` |
+
+Pro test čtení vstupu se testovací řetězec zapíše do dočasného souboru a přes `freopen` se na něj přesměruje `stdin`. Po doběhnutí testu se stdin vrací na terminál (`/dev/tty` na Unixu, `CON` na Windows) a dočasný soubor se maže.
+
+### Database_Suite
+
+| Test | Co ověřuje |
+|------|-----------|
+| `test_db_lifecycle` | `db_init` naplní tabulku třemi výchozími řádky, `db_cleanup` ji vyprázdní |
+| `test_db_queries` | `SELECT` nemění počet řádků, validní `INSERT` přidá právě jeden řádek se správnými hodnotami, malformovaný `INSERT` i nepodporovaný `DELETE` tabulkou nehnou |
+
+Testy pracují přes accessory `db_row_count()` a `db_get_field(row, col)` deklarované v `database.h`, takže nesahají na interní strukturu `db_table_t`. Změna reprezentace tabulky tak nevyžaduje úpravu testů.
+
+### Detector_Suite
+
+| Test | Co ověřuje |
+|------|-----------|
+| `test_detector_analyze` | každé pravidlo z `detector.c` má vlastní vstup, který musí klasifikovat na očekávanou úroveň (`SAFE` / `WARNING` / `DANGEROUS`) |
+| `test_empty_input` | prázdný řetězec se klasifikuje jako `SAFE` |
+| `test_buffer_overflow_protection` | vstup delší než interní 2048bajtový buffer detektor zpracuje bez pádu |
+
+Test je psaný data-driven — pole `cases[]` obsahuje dvojice `{vstup, očekávaná úroveň}`, smyčka projde všechny. Přidání nového vzoru do `detector.c` se tak v testu zrcadlí jediným řádkem. Pro čitelnost jsou navíc zavedena lokální makra `SAFE`, `WARNING`, `DANGEROUS` mapovaná na hodnoty enumu `threat_level_t` — testy tak nezávisí na konkrétních číselných hodnotách.
+
 ## Sestavení a spuštění
 
 ```bash
